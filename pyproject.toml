@@ -4,6 +4,45 @@ version = "0.1.0"
 description = "Vision-language-action training and LeRobot dataset tools"
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
+dependencies = [
+    "accelerate==1.15.0",
+    "albumentations==2.0.8",
+    "av==18.1.0",
+    "decord==0.6.0",
+    "deepspeed==0.19.8",
+    "diffusers==0.40.0",
+    "einops==0.8.2",
+    "flash-attn==2.8.3.post2",
+    "huggingface-hub==1.31.0",
+    "msgpack>=1.1,<2",
+    "ninja",
+    "numpy==2.4.6",
+    "numpydantic==1.10.0",
+    "omegaconf==2.3.1",
+    "opencv-python-headless==5.0.0.93",
+    "packaging",
+    "pandas==3.0.6",
+    "peft==0.21.2",
+    "pillow==12.3.0",
+    "psutil==7.2.2",
+    "pyarrow==26.0.0",
+    "pydantic==2.13.5",
+    "pyyaml==6.0.3",
+    "qwen-vl-utils==0.0.8",
+    "rich==15.0.0",
+    "safetensors==0.8.0",
+    "setuptools==81.0.0",
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    "torchvision==0.23.0",
+    "tqdm==4.70.1",
+    "transformers==5.17.0",
+    "typer==0.27.2",
+    "typing-extensions>=4.12,<5",
+    "wandb==0.31.0",
+    "websockets==17.3",
+    "wheel",
+]
 
 [build-system]
 requires = ["setuptools>=68", "wheel"]
@@ -18,8 +57,27 @@ vla = ["config/**/*.yaml"]
 data_process = ["web/*"]
 
 [tool.uv]
-managed = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+no-build-isolation-package = ["deepspeed", "flash-attn"]
 
-# Build CUDA extensions with the torch already installed in the active environment.
-[tool.uv.pip]
-no-build-isolation-package = ["pytorch3d", "deepspeed", "flash-attn"]
+# Resolve before torch is installed. Keep in sync with the sdist's PKG-INFO.
+[[tool.uv.dependency-metadata]]
+name = "flash-attn"
+version = "2.8.3.post2"
+requires-python = ">=3.9"
+requires-dist = ["torch", "einops"]
+
+[[tool.uv.index]]
+name = "tsinghua"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchvision = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }

@@ -2,40 +2,20 @@
 
 ## 安装环境（uv）
 
-安装好 [uv](https://docs.astral.sh/uv/getting-started/installation/)、Git、C++ 编译器和匹配的 CUDA Toolkit 后，克隆仓库并执行：
-```
-# uv
-curl -LsSf https://astral.sh/uv/install.sh | sh
-mkdir -p ~/.config/uv
-nano ~/.config/uv/uv.toml
+在 Linux x86_64 上安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，然后在仓库根目录执行：
 
-<!-- 
-[[index]]
-name = "tsinghua"
-url = "https://pypi.tuna.tsinghua.edu.cn/simple"
-default = true 
--->
-uv pip install requests -v
-```
 ```bash
-cd vla
-uv venv --python 3.11
-source .venv/bin/activate
-# pip install torch==2.8.0 torchvision==0.23.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu126
-uv pip install setuptools==81.0.0 wheel ninja packaging
-uv pip install -r requirements.txt
-uv pip install flash-attn --no-build-isolation
-uv pip install -e .
+uv sync
 ```
 
-适用于 Linux x86_64；当前开发环境为 PyTorch 2.11.0 / CUDA 12.8。
-先将 PyTorch 装进上面激活的 `.venv`，再安装其余依赖。`requirements.txt` 不指定 PyTorch 版本或 CUDA 源；
-其他依赖仍可能要求兼容的 torch 版本。PyTorch3D、DeepSpeed 和 FlashAttention 使用已安装的 torch 编译。
-仅使用默认 SDPA 时可跳过 FlashAttention 安装；`train_starvln.py` 仍需要它。
+uv 会按 `.python-version` 创建 Python 3.11 虚拟环境 `.venv`，安装 PyTorch 2.8.0（CUDA 12.6）、torchvision 0.23.0、torchaudio 2.8.0、DeepSpeed 和 FlashAttention，并以可编辑模式安装本项目。
+如果 FlashAttention 没有可用的预编译 wheel，本地编译需要 C++ 编译器和与 PyTorch 匹配的 CUDA 12.6 Toolkit，确保 `nvcc` 在 PATH 中。
 
-以后进入项目只需 `source .venv/bin/activate`，直接使用 `python`、`accelerate`、`hf` 等命令。
-依赖在 `requirements.txt` 中维护，不需要 `uv lock` 或 `uv sync`。
-提交源码、`requirements.txt`、`pyproject.toml` 和 `.python-version`；`.venv`、模型、数据集和训练输出不提交。
+使用 `uv run python`、`uv run accelerate` 等命令，或执行 `source .venv/bin/activate` 后直接运行命令。
+已有环境中手动安装的额外包可能被 `uv sync` 清理，如需保留可用 `uv sync --inexact`。
+
+项目依赖在 `pyproject.toml` 中维护，修改后运行 `uv lock` 并一起提交 `uv.lock`。
+根目录的 `requirements.txt` 保留给旧版手动安装流程。
 仅使用数据浏览/质检工具时，见 [数据工具说明](data_process/README.md)。
 
 ## 模型和数据的存储位置
