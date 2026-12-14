@@ -48,7 +48,7 @@ modelscope download \
     --model MaZp001/vla \
     --local_dir . \
     --include \
-        "Qwen3-VL-4B-Instruct/*" \
+        "Qwen3-VL-4B-Instruct/*" "Qwen3-VL-2B-Instruct/*"\
     --token "$MODELSCOPE_TOKEN"
 ```
 ```bash

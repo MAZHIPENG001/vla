@@ -210,6 +210,7 @@ class _QWen_VL_Interface(nn.Module):
 if __name__ == "__main__":
     import argparse
     import os
+    import time
 
     from omegaconf import OmegaConf
 
@@ -223,7 +224,11 @@ if __name__ == "__main__":
     args, clipargs = parser.parse_known_args()
     cfg = OmegaConf.load(args.config_yaml)
 
+    t1=time.time()
     qwen_vl = _QWen_VL_Interface(cfg)
+    t2=time.time()
+    qwen_vl.demo()
+    t3=time.time()
     if not torch.cuda.is_available():
         raise RuntimeError("没有可用的 CUDA 显卡")
 
@@ -232,5 +237,10 @@ if __name__ == "__main__":
 
     print(f"使用 cuda:{gpu_id}，{torch.cuda.get_device_name(gpu_id)}")
     device = torch.device(f"cuda:{gpu_id}")
+    t4=time.time()
     qwen_vl = _QWen_VL_Interface(cfg).to(device)
+    t5=time.time()
     qwen_vl.demo()
+    t6=time.time()
+    print(f"cpu加载耗费时间{t2-t1},gpu加载耗费时间{t5-t4}")
+    print(f"cpu推理耗费时间{t3-t2},gpu推理耗费时间{t6-t5}")
