@@ -40,8 +40,13 @@ def build_dataloader(cfg, dataset_py="lerobot_datasets_oxe", *, dataset=None, pr
     A supplied Dataset/Subset reuses the same decoder and loader configuration,
     which lets training and validation share the already loaded LeRobot mixture.
     """
-    if dataset_py == "lerobot_datasets":
-        from vla.dataloader.lerobot_datasets import get_vla_dataset, collate_fn
+    if dataset_py in ("lerobot_datasets", "g2"):
+        if dataset_py == "g2":
+            from vla.dataloader.g2 import G2Dataset as get_vla_dataset, collate_fn
+        else:
+            from vla.dataloader.lerobot_datasets import get_vla_dataset, collate_fn
+
+        from vla.model.modules.recap.policy import LEGACY_NAMES, recap_enabled
 
         # Resolve interpolations while still attached to the full task config.
         full_cfg = getattr(cfg, "_cfg", cfg)
@@ -51,17 +56,16 @@ def build_dataloader(cfg, dataset_py="lerobot_datasets_oxe", *, dataset=None, pr
             if profile not in profiles:
                 raise ValueError(f"unknown datasets.vla_data profile: {profile}")
             data_cfg = OmegaConf.merge(data_cfg, profiles[profile])
-        elif OmegaConf.select(full_cfg, "framework.name") in ("QwenOFTRecap", "QwenPI_Recap"):
-            conditioning = OmegaConf.select(full_cfg, "framework.advantage_conditioning", default={})
-            if not conditioning.get("enabled", True):
-                data_cfg.return_online_advantage = False
-            else:
+        elif OmegaConf.select(full_cfg, "framework.name") in (
+            "QwenOFT", "QwenPI", "QwenPI_v3", *LEGACY_NAMES,
+        ):
+            data_cfg.return_online_advantage = recap_enabled(full_cfg.framework)
+            if data_cfg.return_online_advantage:
                 # Worker processes prepare scalar rewards and a bootstrap
                 # observation. Only the model process loads/runs the critic.
                 recap = OmegaConf.select(full_cfg, "recap")
                 data_cfg.return_value_targets = True
                 data_cfg.value_target_config = OmegaConf.to_container(recap, resolve=True)
-                data_cfg.return_online_advantage = True
                 data_cfg.online_advantage_config = {
                     "mode": recap.advantage.get("mode", "posttrain"),
                     "n_steps": recap.advantage.get("n_steps", 50),

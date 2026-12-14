@@ -7,7 +7,7 @@ wandb_project: llavavla
 is_debug: false
 version_id: '0.21'
 framework:
-  name: QwenOFTRecap
+  name: QwenOFT
   qwenvl:
     base_vlm: ./playground/Pretrained_models/Qwen3-VL-4B-Instruct
     attn_implementation: sdpa
@@ -34,7 +34,7 @@ recap:
     freeze_backbone: true
     checkpoint: null
   advantage:
-    mode: post0train
+    mode: posttrain
     n_steps: 50
     task_thresholds: {}  # "dataset_name:task_id": calibrated threshold used during online training.
   # Explicit outcomes; unknown or truncated episodes must not be treated as successes.

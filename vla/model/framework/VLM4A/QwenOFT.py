@@ -30,6 +30,7 @@ from PIL import Image
 
 from deployment.model_server.tools.image_tools import to_pil_preserve
 from vla.model.tools import FRAMEWORK_REGISTRY
+from vla.model.modules.recap.policy import RecapPolicyMixin, merge_policy_config
 from vla.training.trainer_utils import initialize_overwatch
 
 logger = initialize_overwatch(__name__)
@@ -38,7 +39,7 @@ logger = initialize_overwatch(__name__)
 IGNORE_INDEX = -100
 
 from vla.model.framework.base_framework import baseframework
-from vla.model.framework.share_tools import add_discretized_state_to_instruction, merge_framework_config
+from vla.model.framework.share_tools import add_discretized_state_to_instruction
 from vla.model.modules.action_model.MLP_ActionHeader import get_action_model
 from vla.model.modules.vlm import get_vlm_model
 from vla.training.trainer_utils.trainer_tools import resize_images
@@ -88,8 +89,9 @@ class QwenOFTDefaultConfig:
     )
 
 
+@FRAMEWORK_REGISTRY.register("QwenOFTRecap")
 @FRAMEWORK_REGISTRY.register("QwenOFT")
-class Qwenvl_OFT(baseframework):
+class Qwenvl_OFT(RecapPolicyMixin, baseframework):
     """
     Multimodal vision-language-action model (OFT variant).
 
@@ -115,7 +117,7 @@ class Qwenvl_OFT(baseframework):
         """
         super().__init__()
         # Merge framework defaults with YAML config (YAML wins on conflicts)
-        self.config = merge_framework_config(QwenOFTDefaultConfig, config)
+        self.config = merge_policy_config(QwenOFTDefaultConfig, config)
         self.qwen_vl_interface = get_vlm_model(config=self.config)
         # align action_hidden_dim to VLM hidden_size at runtime
         self.config.framework.action_model.action_hidden_dim = self.qwen_vl_interface.model.config.hidden_size
@@ -134,8 +136,9 @@ class Qwenvl_OFT(baseframework):
 
         # L1 loss
         self.l1_loss = nn.L1Loss()
+        self._init_recap()
 
-    def forward(
+    def _forward_policy(
         self,
         examples: List[dict] = None,
         **kwargs,
@@ -265,11 +268,10 @@ class Qwenvl_OFT(baseframework):
         return {"normalized_actions": normalized_actions}
 
     def _build_action_inputs(self, images, instructions, examples, *, inference, **kwargs):
-        """Prompt hook for OFT variants; preserve the original OFT prompt format."""
         action_tokens = self.action_token * self.chunk_len
         suffix = f" Please predict the next {self.chunk_len} robot actions: <action>{action_tokens}<action>."
-        return self.qwen_vl_interface.build_qwenvl_inputs(
-            images=images, instructions=[instruction + suffix for instruction in instructions],
+        return super()._build_action_inputs(
+            images, instructions, examples, inference=inference, action_suffix=suffix, **kwargs,
         )
 
     def _gather_action_token_embeddings(

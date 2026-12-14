@@ -1,9 +1,9 @@
 # π*0.6 / RECAP：价值模型与优势条件策略
 
 本模块参考仓库中的 [π*0.6 论文](../../../../docs/pistar06.pdf)（IV-A、IV-B、V-B、V-C 节及附录 F），
-实现 Qwen 价值模型、优势估计和优势条件文本，并接入 `QwenOFTRecap` 和 `QwenPI_Recap` 策略。
+实现 Qwen 价值模型、优势估计和优势条件文本，并接入 `QwenOFT`、`QwenPI` 和 `QwenPI_v3` 策略。
 价值骨干采用 `Qwen/Qwen3-VL-2B-Instruct`，复用项目 Qwen 的加载、图像预处理、对话模板和特征接口。
-`QwenOFTRecap` 使用连续动作 MLP 与 L1 loss，`QwenPI_Recap` 使用 LayerwiseFM 动作头与 flow-matching loss；
+`QwenOFT` 使用连续动作 MLP 与 L1 loss，`QwenPI` 使用 LayerwiseFM 动作头与 flow-matching loss；
 当前实现不包含子任务生成训练或 CFG 动作混合。
 
 完整使用流程：
@@ -46,15 +46,16 @@
 `QwenRecap` 接受任务 YAML 路径、普通 dict 或 OmegaConf，合并 `QwenRecapDefaultConfig`，
 保留完整配置副本。价值模型内部适配 Qwen 工厂需要的配置，不改写调用方的 `framework`，
 也不会用策略的权重路径初始化 critic。价值头输入维度从实际骨干读取。
-`QwenRecap` 直接实例化；`build_framework` 用于创建返回动作的 `QwenOFTRecap` 策略。
+`QwenRecap` 直接实例化；`build_framework` 用于创建返回动作的 `QwenOFT` 策略。
 
 | 代码 | 作用 |
 | --- | --- |
 | [`recap.py`](recap.py) | `QwenRecap` 配置、价值训练／预测、在线优势与条件生成 |
 | [`value_model.py`](value_model.py) | `QwenValueModel`、价值分类头与 MC return 损失 |
 | [`advantage.py`](advantage.py) | `AdvantageModule`、`AdvantageCondition` 及张量计算 |
-| [`QwenOFTRecap.py`](../../framework/VLM4A/QwenOFTRecap.py) | 优势条件策略，注册名 `QwenOFTRecap` |
-| [`QwenPI_Recap.py`](../../framework/VLM4A/QwenPI_Recap.py) | PI 优势条件策略，注册名 `QwenPI_Recap` |
+| [`policy.py`](policy.py) | 共享 RECAP 开关、冻结 critic、在线条件和提示词 |
+| [`QwenOFT.py`](../../framework/VLM4A/QwenOFT.py) | OFT 动作回归 |
+| [`QwenPI.py`](../../framework/VLM4A/QwenPI.py)、[`QwenPI_v3.py`](../../framework/VLM4A/QwenPI_v3.py) | PI 流匹配策略，v3 使用逐层投影和状态文本 |
 | [`vla/dataloader/__init__.py`](../../../dataloader/__init__.py) | 策略与价值流程共用的 `build_dataloader` |
 | [`recap_targets.py`](../../../dataloader/recap_targets.py) | 完整轨迹验证、标量 Reward/Return 和 bootstrap 索引 |
 | [`train_recap_value.py`](../../../training/train_recap_value.py) | 独立价值训练、验证与恢复 |
@@ -389,7 +390,7 @@ VLA 不读取 `advantage_labels.jsonl` 或 Parquet 中的预存优势标签。
 
 ```yaml
 framework:
-  name: QwenOFTRecap
+  name: QwenOFT
   advantage_conditioning:
     enabled: true
     freeze_critic: true
@@ -407,11 +408,10 @@ recap:
 ```
 
 这是共享任务 YAML 的配置片段，还需保留策略／critic 模型路径、`datasets`、`recap.data/reward` 和训练配置。
-`QwenPI_Recap` 是独立注册的 PI 优势条件模型，复用 QwenPI 的骨干与 LayerwiseFM 动作头配置。
-使用 `framework.name: QwenPI_Recap`，其 `advantage_conditioning` 默认 `enabled: true`，
-DataLoader 会自动准备相同的在线优势字段，critic checkpoint 和任务阈值要求与 OFT 一致。
-原始 `framework.name: QwenPI` 保留原来的程序和训练／推理流程。
-它将可选 `Subtask` 和 `Advantage: positive/negative` 追加到完整任务提示后，
+`QwenOFT`、`QwenPI`、`QwenPI_v3` 均通过 `framework.advantage_conditioning.enabled` 开启 RECAP，默认关闭。
+旧配置中的 `QwenOFTRecap`、`QwenPI_Recap` 和 `QwenPIRecap_v3` 仍可作为注册别名，未显式设置开关时默认开启。
+DataLoader 使用相同开关准备在线优势字段。PI 的 critic checkpoint 和任务阈值要求与 OFT 一致。
+开启后，PI 将可选 `Subtask` 和 `Advantage: positive/negative` 追加到完整任务提示后，
 通过各层 VLM 隐藏状态传入动作 DiT，优化目标仍为 flow-matching 动作损失。
 `predict_action(..., advantage="positive"/"negative"/"unconditional")` 与 OFT 的选择方式一致。
 
@@ -435,7 +435,7 @@ bootstrap 观测只含图像、指令和可选状态，单独求值，不把未�
 CoT_prompt 先展开，条件和动作查询后追加。条件只影响后面的动作查询；
 `subtask` 可选，若提供则必须是字符串。
 训练时正负标签经阈值比较后转为条件文本，按配置概率移除条件，学习无条件动作预测。
-策略的优化目标为 **`loss = action_loss`**：OFT 使用 L1 动作回归，QwenPI_Recap 使用 flow matching。
+策略的优化目标为 **`loss = action_loss`**：OFT 使用 L1 动作回归，QwenPI 使用 flow matching。
 优势不作为样本 loss 权重，也不直接加入损失；动作损失不沿此路径反传至 critic。
 日志增加 `advantage_mean`，critic 随策略 state_dict 保存。
 
@@ -448,7 +448,7 @@ accelerate launch --config_file vla/config/deepseeds/deepspeed_zero2.yaml --num_
 ```
 
 `examples/LIBERO/train_files/run_libero_train.sh` 也可复用，但其中会覆盖 framework 名称和配置路径，
-需将 `Framework_name` 改为 `QwenOFTRecap`、`config_yaml` 指向 RECAP 任务配置，并调整机器相关参数。
+需将 `config_yaml` 指向已开启 RECAP 的任务配置，并调整机器相关参数。
 收集下一轮数据后，先重新训练 critic、重新校准阈值，再启动下一轮策略训练。
 
 ### 部署与配置兼容

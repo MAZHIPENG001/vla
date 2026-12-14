@@ -100,12 +100,13 @@ def config_contract(cfg):
     recap = resolved["recap"]
     data = resolved["datasets"]["vla_data"]
     data = {**data, **data.get("profiles", {}).get("value", {})}
+    extra = ("cameras", "joint_scale", "effector_scale") if data.get("dataset_py") == "g2" else ()
     return {
         "reward": recap["reward"],
         "base_vlm": recap["qwenvl"]["base_vlm"],
         "value_support": {key: recap["value_model"][key] for key in ("num_bins", "value_min", "value_max")},
         "observations": {key: data.get(key) for key in (
-            "include_state", "obs_image_size", "CoT_prompt", "action_type", "action_mode", "data_mix",
+            "include_state", "obs_image_size", "CoT_prompt", "action_type", "action_mode", "data_mix", *extra,
         )},
         "task_column": recap["data"]["task_column"],
         "trajectory_data": recap["data"],

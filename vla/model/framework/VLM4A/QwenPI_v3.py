@@ -51,10 +51,11 @@ from PIL import Image
 
 from deployment.model_server.tools.image_tools import to_pil_preserve
 from vla.model.framework.base_framework import baseframework
-from vla.model.framework.share_tools import merge_framework_config, populate_layerwise_dit_cfg
+from vla.model.framework.share_tools import populate_layerwise_dit_cfg
 from vla.model.modules.action_model.LayerwiseFM_ActionHeader import LayerwiseFlowmatchingActionHead, get_action_model
 from vla.model.modules.vlm import get_vlm_model
 from vla.model.tools import FRAMEWORK_REGISTRY
+from vla.model.modules.recap.policy import RecapPolicyMixin, merge_policy_config
 from vla.training.trainer_utils import initialize_overwatch
 from vla.training.trainer_utils.trainer_tools import resize_images
 
@@ -135,8 +136,9 @@ class QwenPI_v3DefaultConfig:
     )
 
 
+@FRAMEWORK_REGISTRY.register("QwenPIRecap_v3")
 @FRAMEWORK_REGISTRY.register("QwenPI_v3")
-class Qwen_PI_v3(baseframework):
+class Qwen_PI_v3(RecapPolicyMixin, baseframework):
     """
     Multimodal vision-language-action model (QwenPI_v3 variant).
 
@@ -168,7 +170,7 @@ class Qwen_PI_v3(baseframework):
 
         super().__init__()
         # Merge framework defaults with YAML config (YAML wins on conflicts).
-        self.config = merge_framework_config(QwenPI_v3DefaultConfig, config)
+        self.config = merge_policy_config(QwenPI_v3DefaultConfig, config)
         self.qwen_vl_interface = get_vlm_model(config=self.config)
 
         # Read the actual hidden size and layer count from the loaded VLM.
@@ -233,6 +235,7 @@ class Qwen_PI_v3(baseframework):
         # are normalised upstream by `share_tools.apply_config_compat`, so we
         # only ever read `action_horizon` here.
         self.action_horizon = int(self.config.framework.action_model.action_horizon)
+        self._init_recap()
 
     def _project_vl_hidden_for_action(self, vl_embs_list: List[torch.Tensor]) -> List[torch.Tensor]:
         """Project layer-wise VL hidden states to the hidden space expected by Action DiT."""
@@ -244,11 +247,13 @@ class Qwen_PI_v3(baseframework):
         return [proj(vl_h) for proj, vl_h in zip(self.project_layers, vl_embs_list)]
 
     def _encode_vl_hidden_states(
-        self, batch_images: List, instructions: List[str]
+        self, batch_images: List, instructions: List[str], *, examples=None,
+        inference=False, advantage_condition=None, advantage=None,
     ) -> tuple:
         """Run QwenVL, project hidden states, and return (layer-wise embeddings, attention_mask) for the Action DiT."""
-        qwen_inputs = self.qwen_vl_interface.build_qwenvl_inputs(
-            images=batch_images, instructions=instructions
+        qwen_inputs = self._build_action_inputs(
+            batch_images, instructions, examples, inference=inference,
+            advantage_condition=advantage_condition, advantage=advantage,
         )
         attention_mask = qwen_inputs.get("attention_mask", None)
         with torch.autocast("cuda", dtype=torch.bfloat16):
@@ -262,7 +267,7 @@ class Qwen_PI_v3(baseframework):
             vl_embs_list = self._project_vl_hidden_for_action(vl_embs_list)
         return vl_embs_list, attention_mask
 
-    def forward(
+    def _forward_policy(
         self,
         examples: List[dict] = None,
         **kwargs,
@@ -291,7 +296,9 @@ class Qwen_PI_v3(baseframework):
         state = None  # state is now encoded in the instruction tokens
 
         # Step 1: encode through QwenVL
-        vl_embs_list, backbone_attention_mask = self._encode_vl_hidden_states(batch_images, instructions)
+        vl_embs_list, backbone_attention_mask = self._encode_vl_hidden_states(
+            batch_images, instructions, examples=examples, advantage_condition=kwargs.get("advantage_condition")
+        )
         base_hidden = vl_embs_list[-1]
 
         # Step 2: compute flow-matching loss over the action chunk
@@ -371,7 +378,10 @@ class Qwen_PI_v3(baseframework):
             batch_images = resize_images(batch_images, target_size=train_obs_image_size)
 
         # Step 1: encode through QwenVL
-        vl_embs_list, backbone_attention_mask = self._encode_vl_hidden_states(batch_images, instructions)
+        vl_embs_list, backbone_attention_mask = self._encode_vl_hidden_states(
+            batch_images, instructions, examples=examples, inference=True,
+            advantage=kwargs.get("advantage"), advantage_condition=kwargs.get("advantage_condition"),
+        )
         base_hidden = vl_embs_list[-1]
         if backbone_attention_mask is not None:
             backbone_attention_mask = backbone_attention_mask.to(dtype=torch.bool)
@@ -387,7 +397,7 @@ class Qwen_PI_v3(baseframework):
                 vl_embs_list, state, encoder_attention_mask=backbone_attention_mask
             )  # (B, action_horizon, action_dim)
 
-        normalized_actions = pred_actions.detach().cpu().numpy()
+        normalized_actions = pred_actions.detach().float().cpu().numpy()
         return {"normalized_actions": normalized_actions}
 
     def state2str_transform(self, state: np.ndarray) -> str:

@@ -1,0 +1,7 @@
+config: playground/g2_labels/config.yaml
+checkpoint: playground/Checkpoints/g2_oft/final_model/pytorch_model.pt
+episode: 0
+frame: 0
+advantage: positive
+device: cuda
+output: playground/g2_actions.npy
