@@ -32,7 +32,7 @@ build/
 
 # Pretrained models / checkpoints
 # Match both a local directory and a machine-specific symlink.
-/playground
+/playground/*
 *.pt
 *.pth
 *.ckpt

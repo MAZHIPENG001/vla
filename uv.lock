@@ -277,6 +277,19 @@ wheels = [
 ]
 
 [[package]]
+name = "h5py"
+version = "3.16.0"
+source = { registry = "https://pypi.tuna.tsinghua.edu.cn/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://pypi.tuna.tsinghua.edu.cn/packages/db/33/acd0ce6863b6c0d7735007df01815403f5589a21ff8c2e1ee2587a38f548/h5py-3.16.0.tar.gz", hash = "sha256:a0dbaad796840ccaa67a4c144a0d0c8080073c34c76d5a6941d6818678ef2738", size = 446526, upload-time = "2026-03-06T13:49:08.07Z" }
+wheels = [
+    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/52/a0/c1f604538ff6db22a0690be2dc44ab59178e115f63c917794e529356ab23/h5py-3.16.0-cp311-cp311-manylinux_2_28_x86_64.whl", hash = "sha256:fb1720028d99040792bb2fb31facb8da44a6f29df7697e0b84f0d79aff2e9bd3", size = 5027150, upload-time = "2026-03-06T13:47:55.043Z" },
+    { url = "https://pypi.tuna.tsinghua.edu.cn/packages/4c/42/2193ed41ccee78baba8fcc0cff2c925b8b9ee3793305b23e1f22c20bf4c7/h5py-3.16.0-cp311-cp311-musllinux_1_2_x86_64.whl", hash = "sha256:ffbab2fedd6581f6aa31cf1639ca2cb86e02779de525667892ebf4cc9fd26434", size = 5034013, upload-time = "2026-03-06T13:47:59.01Z" },
+]
+
+[[package]]
 name = "hf-xet"
 version = "1.8.2"
 source = { registry = "https://pypi.tuna.tsinghua.edu.cn/simple" }
@@ -1225,6 +1238,7 @@ dependencies = [
     { name = "diffusers" },
     { name = "einops" },
     { name = "flash-attn" },
+    { name = "h5py" },
     { name = "huggingface-hub" },
     { name = "msgpack" },
     { name = "ninja" },
@@ -1266,6 +1280,7 @@ requires-dist = [
     { name = "diffusers", specifier = "==0.40.0" },
     { name = "einops", specifier = "==0.8.2" },
     { name = "flash-attn", specifier = "==2.8.3.post2" },
+    { name = "h5py", specifier = ">=3.16.0" },
     { name = "huggingface-hub", specifier = "==1.31.0" },
     { name = "msgpack", specifier = ">=1.1,<2" },
     { name = "ninja" },
