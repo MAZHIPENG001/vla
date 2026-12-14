@@ -3,7 +3,7 @@
 ## 安装环境（uv）
 
 安装好 [uv](https://docs.astral.sh/uv/getting-started/installation/)、Git、C++ 编译器和匹配的 CUDA Toolkit 后，克隆仓库并执行：
-'''
+```
 # uv
 curl -LsSf https://astral.sh/uv/install.sh | sh
 mkdir -p ~/.config/uv
@@ -16,7 +16,7 @@ url = "https://pypi.tuna.tsinghua.edu.cn/simple"
 default = true 
 -->
 uv pip install requests -v
-'''
+```
 ```bash
 cd vla
 uv venv --python 3.11
